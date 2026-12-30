@@ -1,0 +1,53 @@
+name: Sync public org repos to CNB
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Optional single public repo name in Lithe-IDEA (empty = all public non-archived repos)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-org-cnb
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync public org repos to CNB
+    if: github.repository == 'Lithe-IDEA/.github'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check CNB token
+        id: check
+        env:
+          HAS_CNB_TOKEN: ${{ secrets.CNB_TOKEN != '' }}
+        run: |
+          if [[ "${HAS_CNB_TOKEN}" == "true" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' 'CNB_TOKEN is not set; skipping CNB org sync.'
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out .github
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Sync public repos to CNB
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_ORG: Lithe-IDEA
+          CNB_GROUP: lithe-idea
+          ONLY_REPO: ${{ inputs.repo || '' }}
+        run: node .github/scripts/sync-org-cnb.mjs
